@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gantt-Planer</title>
+<style>
+/* VOICE: sachlich, präzise, Hochschulwerkzeug.
+   IDEA: Corporate Design der TH Köln – rote Kopfzeile, CD-Verlauf Rot→Orange→Violett als Leiste.
+   PICTURE: das Gantt-Diagramm selbst, live, mit kritischem Pfad und Anordnungspfeilen.
+   COLOUR/TYPE: TH-Köln-Rot #c81e0f, Orange #ea5a00, Violett #b43092; Neutralfarben als Annahme. Arial.
+   LAYOUT: Kopfband, Diagramm, Eingabebereich, Ergebnistabelle, Erläuterung. Eckig, ohne Schatten. */
+:root{color-scheme:light dark;
+--red:#c81e0f;--orange:#ea5a00;--violet:#b43092;
+--bg:light-dark(#ffffff,#141414);--ink:light-dark(#000000,#f2f2f2);
+--em:var(--violet);--pink:light-dark(#f4f4f4,#1e1e1e);--crit:var(--red);--critText:light-dark(#c81e0f,#ff7d70);
+--line:light-dark(#d0d0d0,#3a3a3a);--muted:light-dark(#6b6b6b,#a8a8a8);--panel:light-dark(#f7f7f7,#1b1b1b);
+--field:light-dark(#ffffff,#101010)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Arial,Helvetica,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{background:var(--red);color:#fff;padding-block:clamp(20px,3vw,36px)}
+.cdbar{height:8px;background:linear-gradient(90deg,var(--red),var(--orange),var(--violet))}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0;font-weight:700;text-wrap:balance}
+header p{margin:8px 0 0;max-width:68ch}
+h2{font-size:24px;line-height:1.15;margin:0 0 12px;font-weight:700}
+.fig{position:relative;min-height:240px;border:2px solid var(--ink);background:var(--bg)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;margin:12px 0 0;font-size:14px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:22px;height:10px;display:inline-block}
+.kpi{display:flex;flex-wrap:wrap;gap:8px 28px;margin:0 0 14px;font-size:15px}
+.kpi b{font-size:22px;font-weight:700;white-space:nowrap}
+#status{min-height:1.5em;margin:10px 0 0;font-size:15px}
+#status.err{color:var(--critText);font-weight:700}
+.edit{background:var(--pink)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border:2px solid var(--ink);border-radius:0;background:var(--field);color:var(--ink);cursor:pointer;font-weight:700}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button:hover{background:var(--violet);border-color:var(--violet);color:#fff}
+button:disabled{opacity:.4;cursor:default;background:var(--field);color:var(--ink)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--violet);outline-offset:2px}
+label.d{display:inline-flex;align-items:center;gap:8px;font-weight:500}
+input,textarea{font:inherit;font-size:16px;border-radius:0;border:1.5px solid var(--ink);background:var(--field);color:var(--ink);padding:8px 10px;min-height:44px;width:100%}
+input[type=date]{width:auto}
+input.bad{border-color:var(--critText);border-width:3px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:14px;font-weight:700;border-bottom:2px solid var(--ink)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.edit td{border-bottom-color:var(--line)}
+.edit th{border-bottom-color:var(--ink)}
+.ms{font-size:13px;color:var(--muted);white-space:nowrap}
+.x{min-height:44px;width:44px;padding:0;font-size:20px;line-height:1}
+tr.crit td:nth-child(2){font-weight:700;color:var(--critText)}
+.note{font-size:14px;color:var(--muted);max-width:75ch}
+.help{background:var(--panel);border-top:1px solid var(--line)}
+.edit{border-block:1px solid var(--line)}
+.help dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px 28px;margin:0}
+.help dt{font-weight:700}.help dd{margin:2px 0 0;font-size:15px}
+code{font-size:.92em;background:var(--panel);padding:1px 4px;overflow-wrap:anywhere}
+details{margin-top:18px}summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+textarea{min-height:140px;font-family:ui-monospace,Menlo,monospace;font-size:14px}
+pre,.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.fig rect.b{transition:opacity .2s}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Gantt-Planer</h1>
+<p>Vorgänge, Meilensteine und alle vier Anordnungsbeziehungen mit Zeitabstand. Termine, Puffer und kritischer Pfad werden bei jeder Eingabe neu berechnet.</p>
+</div></header>
+<div class="cdbar" aria-hidden="true"></div>
+
+<section class="band"><div class="wrap">
+<div class="kpi" id="kpi"></div>
+<div class="fig" id="fig"><svg id="chart" role="img" aria-label="Gantt-Diagramm"></svg></div>
+<div class="legend">
+<span><i class="sw" style="background:var(--em)"></i>Vorgang</span>
+<span><i class="sw" style="background:var(--crit);outline:1.5px solid var(--ink);outline-offset:-1.5px"></i>kritischer Vorgang (Gesamtpuffer 0)</span>
+<span><svg width="14" height="14" aria-hidden="true"><path d="M7 1 13 7 7 13 1 7Z" fill="currentColor"/></svg>Meilenstein</span>
+<span><i class="sw" style="border-top:2px dashed var(--muted);height:0"></i>Gesamtpuffer</span>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+</div></section>
+
+<section class="band edit"><div class="wrap">
+<h2>Vorgänge und Beziehungen</h2>
+<div class="bar">
+<button class="pri" id="addT">+ Vorgang</button>
+<button id="addM">+ Meilenstein</button>
+<button id="undo" disabled>Rückgängig</button>
+<button id="sample">Beispiel laden</button>
+<button id="clear">Alles leeren</button>
+<label class="d">Projektbeginn <input type="date" id="start"></label>
+</div>
+<table class="stack" id="ed"><thead><tr><th class="n">Nr.</th><th>Bezeichnung</th><th>Dauer (Tage)</th><th>Vorgänger</th><th><span class="ms">Löschen</span></th></tr></thead><tbody></tbody></table>
+<p class="note">Vorgänger als Nummer mit Beziehungsart und Zeitabstand, mehrere mit Semikolon getrennt, z. B. <code>2</code> (Normalfolge), <code>3AA+2</code>, <code>4EE-1; 5</code>. Dauer 0 ergibt einen Meilenstein. Beim Löschen eines Vorgangs werden die Nummern in allen Vorgängerangaben angepasst.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Termine und Puffer</h2>
+<div class="scroll"><table id="res"><thead><tr><th class="n">Nr.</th><th>Vorgang</th><th class="n">D</th><th class="n">FAZ</th><th class="n">FEZ</th><th class="n">SAZ</th><th class="n">SEZ</th><th class="n">GP</th><th class="n">FP</th><th class="n">Beginn</th><th class="n">Ende</th></tr></thead><tbody></tbody></table></div>
+<p class="note">Zeitpunkte in Kalendertagen ab Projektbeginn (Zeitpunkt 0). FAZ/FEZ = frühester Anfangs-/Endzeitpunkt, SAZ/SEZ = spätester Anfangs-/Endzeitpunkt, GP = Gesamtpuffer, FP = freier Puffer. „Ende“ ist der letzte belegte Kalendertag. Wochenenden und Feiertage werden nicht gesondert behandelt.</p>
+<details><summary>Exportieren und importieren</summary>
+<div class="bar"><button id="cpJ">JSON kopieren</button><button id="cpC">Tabelle als CSV kopieren</button><button id="imp">JSON aus dem Feld übernehmen</button></div>
+<textarea id="io" aria-label="JSON-Daten" spellcheck="false"></textarea>
+</details>
+</div></section>
+
+<section class="band help"><div class="wrap">
+<h2>Anordnungsbeziehungen</h2>
+<dl>
+<div><dt>EA · Normalfolge (auch NF, FS)</dt><dd>Nachfolger beginnt frühestens, wenn der Vorgänger endet. <code>2EA+3</code>: drei Tage Wartezeit.</dd></div>
+<div><dt>AA · Anfangsfolge (auch AF, SS)</dt><dd>Nachfolger beginnt frühestens, wenn der Vorgänger beginnt. <code>2AA+1</code>: einen Tag versetzt.</dd></div>
+<div><dt>EE · Endfolge (auch EF, FF)</dt><dd>Nachfolger endet frühestens, wenn der Vorgänger endet.</dd></div>
+<div><dt>AE · Sprungfolge (auch SF)</dt><dd>Nachfolger endet frühestens, wenn der Vorgänger beginnt.</dd></div>
+<div><dt>Zeitabstand</dt><dd>Positiv = Wartezeit, negativ = Überlappung, z. B. <code>7EA-2</code>. Der Abstand wirkt als Mindestabstand.</dd></div>
+</dl>
+</div></section>
+
+<script>
+{
+/*CALC*/
+const MAP={EA:'EA',NF:'EA',FS:'EA',AA:'AA',AF:'AA',SS:'AA',EE:'EE',EF:'EE',FF:'EE',AE:'AE',SF:'AE'};
+function parsePred(str){
+  const rels=[];
+  for(const part of String(str||'').split(/[;,]/)){
+    const p=part.trim(); if(!p) continue;
+    const m=p.match(/^(\d+)\s*([A-Za-z]{2})?\s*(?:([+-])\s*(\d+(?:[.,]\d+)?))?$/);
+    if(!m) return {err:`„${p}“ ist nicht lesbar`};
+    const t=MAP[(m[2]||'EA').toUpperCase()];
+    if(!t) return {err:`Beziehungsart „${m[2]}“ unbekannt`};
+    const lag=m[3]?(m[3]==='-'?-1:1)*parseFloat(m[4].replace(',','.')):0;
+    rels.push({from:+m[1],type:t,lag});
+  }
+  return {rels};
+}
+function compute(tasks){
+  const n=tasks.length,D=tasks.map(t=>Math.max(0,+t.dur||0)),err=Array(n).fill(''),preds=[],succs=tasks.map(()=>[]);
+  tasks.forEach((t,i)=>{
+    const r=parsePred(t.pred);
+    if(r.err){err[i]=r.err;preds[i]=[];return}
+    preds[i]=r.rels.filter(x=>{
+      if(x.from<1||x.from>n){err[i]=`Vorgänger ${x.from} existiert nicht`;return false}
+      if(x.from===i+1){err[i]='Ein Vorgang kann nicht sein eigener Vorgänger sein';return false}
+      return true});
+    preds[i].forEach(x=>succs[x.from-1].push({to:i,type:x.type,lag:x.lag}));
+  });
+  const indeg=preds.map(p=>p.length),order=[],q=[];
+  indeg.forEach((d,i)=>{if(!d)q.push(i)});
+  while(q.length){const i=q.shift();order.push(i);for(const s of succs[i]) if(--indeg[s.to]===0) q.push(s.to)}
+  if(order.length<n){
+    const cyc=[];for(let i=0;i<n;i++) if(!order.includes(i)) cyc.push(i+1);
+    return {cycle:cyc,err,preds,D};
+  }
+  const ES=Array(n).fill(0),EF=Array(n).fill(0),LS=Array(n),LF=Array(n);
+  for(const i of order){
+    let es=0;
+    for(const r of preds[i]){const p=r.from-1;
+      const c=r.type==='EA'?EF[p]+r.lag:r.type==='AA'?ES[p]+r.lag:r.type==='EE'?EF[p]+r.lag-D[i]:ES[p]+r.lag-D[i];
+      if(c>es) es=c}
+    ES[i]=es;EF[i]=es+D[i];
+  }
+  const T=n?Math.max(...EF):0;
+  for(const i of [...order].reverse()){
+    let lf=T;
+    for(const s of succs[i]){const j=s.to;
+      const c=s.type==='EA'?LS[j]-s.lag:s.type==='AA'?LS[j]-s.lag+D[i]:s.type==='EE'?LF[j]-s.lag:LF[j]-s.lag+D[i];
+      if(c<lf) lf=c}
+    LF[i]=lf;LS[i]=lf-D[i];
+  }
+  const r6=x=>Math.round(x*1e6)/1e6;
+  const GP=ES.map((e,i)=>r6(LS[i]-e));
+  const FP=ES.map((e,i)=>{
+    let fp=succs[i].length?Infinity:T-EF[i];
+    for(const s of succs[i]){const j=s.to;
+      const sl=s.type==='EA'?ES[j]-(EF[i]+s.lag):s.type==='AA'?ES[j]-(ES[i]+s.lag):s.type==='EE'?EF[j]-(EF[i]+s.lag):EF[j]-(ES[i]+s.lag);
+      if(sl<fp) fp=sl}
+    return r6(Math.min(fp,GP[i]));
+  });
+  return {ES,EF,LS,LF,GP,FP,T,D,err,preds,crit:GP.map(g=>Math.abs(g)<1e-9)};
+}
+/*END*/
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtN=x=>Number.isInteger(x)?String(x):x.toLocaleString('de-DE',{maximumFractionDigits:2});
+const iso=d=>d.toISOString().slice(0,10);
+const SAMPLE={start:iso(new Date()),tasks:[
+ {name:'Projektstart',dur:0,pred:''},
+ {name:'Versuchsplanung',dur:5,pred:'1'},
+ {name:'Messgerät beschaffen',dur:10,pred:'2'},
+ {name:'Proben präparieren',dur:4,pred:'2'},
+ {name:'Messreihe',dur:8,pred:'3; 4EA+1'},
+ {name:'Messwerte protokollieren',dur:8,pred:'5AA'},
+ {name:'Altgerät im Parallelbetrieb',dur:3,pred:'5AE'},
+ {name:'Datenauswertung',dur:6,pred:'5AA+2; 5EE+2'},
+ {name:'Bericht schreiben',dur:7,pred:'8EA-2'},
+ {name:'Bericht abgegeben',dur:0,pred:'9'}]};
+let st,hist=[],res;
+try{st=JSON.parse(localStorage.getItem('gantt-planer'))}catch(e){}
+if(!st||!Array.isArray(st.tasks)) st=JSON.parse(JSON.stringify(SAMPLE));
+function save(){try{localStorage.setItem('gantt-planer',JSON.stringify(st))}catch(e){}}
+function snap(){hist.push(JSON.stringify(st));if(hist.length>80)hist.shift();$('undo').disabled=false}
+function dateAt(t){const d=new Date((st.start||iso(new Date()))+'T00:00:00');d.setDate(d.getDate()+Math.floor(t));return d}
+const dShort=d=>d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'});
+const dLong=d=>d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
+
+function renderEditor(){
+  $('start').value=st.start||'';
+  $('ed').tBodies[0].innerHTML=st.tasks.map((t,i)=>`<tr>
+<td class="n">${i+1}</td>
+<td><input data-i="${i}" data-k="name" value="${esc(t.name)}" aria-label="Bezeichnung ${i+1}"></td>
+<td><input data-i="${i}" data-k="dur" type="number" min="0" step="1" inputmode="decimal" value="${esc(t.dur)}" aria-label="Dauer ${i+1}">${+t.dur===0?'<span class="ms">Meilenstein</span>':''}</td>
+<td><input data-i="${i}" data-k="pred" value="${esc(t.pred)}" placeholder="z. B. 2; 3AA+1" aria-label="Vorgänger ${i+1}" autocomplete="off"></td>
+<td><button class="x" data-del="${i}" aria-label="Vorgang ${i+1} löschen">×</button></td></tr>`).join('')
+  ||'<tr><td colspan="5">Noch keine Vorgänge. Fügen Sie oben einen Vorgang hinzu oder laden Sie das Beispiel.</td></tr>';
+}
+function markErrors(){
+  document.querySelectorAll('#ed input[data-k=pred]').forEach(el=>{
+    const e=res.err[+el.dataset.i];el.classList.toggle('bad',!!e);el.title=e||''});
+}
+function renderResults(){
+  const tb=$('res').tBodies[0],s=$('status');
+  if(!st.tasks.length){tb.innerHTML='';$('kpi').innerHTML='';s.textContent='';s.className='';return}
+  const errs=res.err.map((e,i)=>e?`Nr. ${i+1}: ${e}`:'').filter(Boolean);
+  if(res.cycle){s.className='err';s.textContent=`Zyklus in den Anordnungsbeziehungen (beteiligt: Nr. ${res.cycle.join(', ')}). Ein Netzplan muss zyklenfrei sein.`;tb.innerHTML='';$('kpi').innerHTML='';return}
+  s.className=errs.length?'err':'';
+  s.textContent=errs.length?errs.join(' · ')+' (diese Angaben werden ignoriert)':'';
+  const nc=res.crit.filter(Boolean).length;
+  $('kpi').innerHTML=`<span>Projektdauer <b>${fmtN(res.T)} Tage</b></span><span>Ende <b>${dLong(dateAt(res.T))}</b></span><span>Kritische Vorgänge <b>${nc} von ${st.tasks.length}</b></span>`;
+  tb.innerHTML=st.tasks.map((t,i)=>{const D=res.D[i],b=dateAt(res.ES[i]),e=D>0?dateAt(Math.ceil(res.EF[i])-1):b;
+    return `<tr class="${res.crit[i]?'crit':''}"><td class="n">${i+1}</td><td>${esc(t.name||'(ohne Namen)')}${D===0?' <span class="ms">◆</span>':''}</td><td class="n">${fmtN(D)}</td><td class="n">${fmtN(res.ES[i])}</td><td class="n">${fmtN(res.EF[i])}</td><td class="n">${fmtN(res.LS[i])}</td><td class="n">${fmtN(res.LF[i])}</td><td class="n">${fmtN(res.GP[i])}</td><td class="n">${fmtN(res.FP[i])}</td><td class="n">${dShort(b)}</td><td class="n">${dShort(e)}</td></tr>`}).join('');
+}
+const svg=$('chart'),fig=$('fig');
+function draw(){
+  const n=st.tasks.length,W=svg.clientWidth;
+  if(!n||res.cycle){fig.style.height='240px';svg.innerHTML=`<text x="${W/2}" y="120" text-anchor="middle" fill="var(--muted)" font-size="16">${res&&res.cycle?'Diagramm nicht berechenbar: Zyklus':'Noch keine Vorgänge'}</text>`;return}
+  const narrow=W<520,L=narrow?104:200,R=26,top=40,rh=narrow?32:36,H=top+n*rh+12;
+  fig.style.height=H+'px';
+  const T=Math.max(res.T,1),sx=(W-L-R)/T,X=t=>L+t*sx;
+  const steps=[1,2,5,7,14,28,56,91,182,365],minPx=narrow?56:64;
+  const step=steps.find(s=>s*sx>=minPx)||365;
+  let g='';
+  for(let i=0;i<n;i++) if(i%2) g+=`<rect x="0" y="${top+i*rh}" width="${W}" height="${rh}" fill="var(--panel)"/>`;
+  for(let t=0;t<=T+1e-9;t+=step){const x=X(t);
+    g+=`<line x1="${x}" x2="${x}" y1="${top-6}" y2="${H-12}" stroke="var(--line)"/><text x="${x}" y="${top-14}" text-anchor="middle" font-size="12" fill="var(--muted)">${narrow?dShort(dateAt(t)):dShort(dateAt(t))+(step<7?'':'')}</text>`}
+  g+=`<line x1="${L}" x2="${W-R}" y1="${top-6}" y2="${top-6}" stroke="var(--ink)" stroke-width="2"/>`;
+  g+=`<defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8Z" fill="var(--muted)"/></marker></defs>`;
+  const cy=i=>top+i*rh+rh/2;
+  let arrows='';
+  st.tasks.forEach((t,j)=>{for(const r of res.preds[j]){const i=r.from-1;
+    const x1=X(r.type[0]==='E'?res.EF[i]:res.ES[i]),x2=X(r.type[1]==='A'?res.ES[j]:res.EF[j]);
+    const y1=cy(i)+(res.D[i]?8:6),y2=cy(j)+(j>i?-(res.D[j]?8:7):(res.D[j]?8:7)),xm=r.type[1]==='A'?Math.min(x1+6,x2-6):Math.max(x1+6,x2+8);
+    arrows+=`<path d="M${x1} ${y1}V${(y1+y2)/2}H${xm}V${y2}${r.type[1]==='A'?'H'+x2:''}" fill="none" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#ah)" opacity=".8"/>`}});
+  let bars='';
+  st.tasks.forEach((t,i)=>{
+    const y=cy(i),c=res.crit[i]?'var(--crit)':'var(--em)',D=res.D[i],name=t.name||'(ohne Namen)';
+    const tip=`${i+1} ${name}\nFAZ ${fmtN(res.ES[i])} · FEZ ${fmtN(res.EF[i])} · GP ${fmtN(res.GP[i])} · FP ${fmtN(res.FP[i])}\n${dLong(dateAt(res.ES[i]))}${D?' – '+dLong(dateAt(Math.ceil(res.EF[i])-1)):''}`;
+    const maxCh=narrow?11:22,lbl=name.length>maxCh?name.slice(0,maxCh-1)+'…':name;
+    bars+=`<text x="8" y="${y+5}" font-size="${narrow?13:14}" fill="${res.crit[i]?'var(--critText)':'var(--ink)'}" font-weight="${res.crit[i]?700:500}">${i+1}  ${esc(lbl)}<title>${esc(tip)}</title></text>`;
+    if(res.GP[i]>0) bars+=`<line x1="${X(res.EF[i])}" x2="${X(res.LF[i])}" y1="${y}" y2="${y}" stroke="var(--muted)" stroke-width="2" stroke-dasharray="4 3"/><line x1="${X(res.LF[i])}" x2="${X(res.LF[i])}" y1="${y-5}" y2="${y+5}" stroke="var(--muted)" stroke-width="2"/>`;
+    if(D>0) bars+=`<rect class="b" x="${X(res.ES[i])}" y="${y-8}" width="${Math.max(2,D*sx)}" height="16" fill="${c}"${res.crit[i]?' stroke="var(--ink)" stroke-width="1.5"':''}><title>${esc(tip)}</title></rect>`;
+    else{const x=X(res.ES[i]);bars+=`<path d="M${x} ${y-8}L${x+8} ${y}L${x} ${y+8}L${x-8} ${y}Z" fill="${res.crit[i]?'var(--crit)':'var(--ink)'}"><title>${esc(tip)}</title></path>`}
+  });
+  svg.innerHTML=g+arrows+bars;
+}
+const ro=new ResizeObserver(draw);ro.observe(svg);
+function recalc(){res=compute(st.tasks);markErrors();renderResults();draw();save();$('io').value=JSON.stringify(st,null,1)}
+function full(){renderEditor();recalc()}
+
+let pending=false;
+$('ed').addEventListener('focusin',e=>{if(e.target.dataset.k&&!pending){snap();pending=true}});
+$('ed').addEventListener('focusout',()=>{pending=false});
+$('ed').addEventListener('input',e=>{const el=e.target,i=+el.dataset.i,k=el.dataset.k;if(!k)return;
+  st.tasks[i][k]=k==='dur'?(el.value===''?0:Math.max(0,+el.value)):el.value;recalc();
+  if(k==='dur'){const td=el.parentElement,ms=td.querySelector('.ms');const isM=+st.tasks[i].dur===0;
+    if(isM&&!ms) td.insertAdjacentHTML('beforeend','<span class="ms">Meilenstein</span>');if(!isM&&ms) ms.remove()}});
+$('ed').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;const d=+b.dataset.del;snap();
+  st.tasks.splice(d,1);
+  st.tasks.forEach(t=>{const r=parsePred(t.pred);if(r.err)return;
+    t.pred=r.rels.filter(x=>x.from!==d+1).map(x=>{const f=x.from>d+1?x.from-1:x.from;return f+(x.type!=='EA'||x.lag?x.type:'')+(x.lag?(x.lag>0?'+':'')+fmtN(x.lag):'')}).join('; ')});
+  full()});
+function add(ms){snap();const n=st.tasks.length;st.tasks.push({name:ms?'Neuer Meilenstein':'Neuer Vorgang',dur:ms?0:5,pred:n?String(n):''});full();
+  const el=document.querySelector(`#ed input[data-i="${n}"][data-k=name]`);if(el){el.focus();el.select()}}
+$('addT').onclick=()=>add(false);$('addM').onclick=()=>add(true);
+$('undo').onclick=()=>{if(!hist.length)return;st=JSON.parse(hist.pop());$('undo').disabled=!hist.length;full()};
+$('sample').onclick=()=>{snap();st=JSON.parse(JSON.stringify(SAMPLE));full()};
+$('clear').onclick=()=>{snap();st={start:st.start,tasks:[]};full()};
+$('start').onchange=e=>{snap();st.start=e.target.value;recalc()};
+async function copy(txt,btn){const o=btn.textContent;try{await navigator.clipboard.writeText(txt);btn.textContent='Kopiert'}catch(e){$('io').value=txt;$('io').select();btn.textContent='Im Feld markiert – bitte manuell kopieren'}setTimeout(()=>btn.textContent=o,2200)}
+$('cpJ').onclick=e=>copy(JSON.stringify(st,null,1),e.currentTarget);
+$('cpC').onclick=e=>{if(!res||res.cycle)return;const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const rows=[['Nr','Vorgang','Dauer','Vorgänger','FAZ','FEZ','SAZ','SEZ','GP','FP','Beginn','Ende'].join(';')].concat(st.tasks.map((t,i)=>[i+1,q(t.name),res.D[i],q(t.pred),res.ES[i],res.EF[i],res.LS[i],res.LF[i],res.GP[i],res.FP[i],dLong(dateAt(res.ES[i])),dLong(res.D[i]?dateAt(Math.ceil(res.EF[i])-1):dateAt(res.ES[i]))].join(';')));
+  copy(rows.join('\n'),e.currentTarget)};
+$('imp').onclick=e=>{const b=e.currentTarget;try{const d=JSON.parse($('io').value);if(!Array.isArray(d.tasks))throw 0;
+  snap();st={start:typeof d.start==='string'?d.start:st.start,tasks:d.tasks.map(t=>({name:String(t.name??''),dur:Math.max(0,+t.dur||0),pred:String(t.pred??'')}))};full();b.textContent='Übernommen'}
+  catch(err){b.textContent='Ungültiges JSON'}setTimeout(()=>b.textContent='JSON aus dem Feld übernehmen',2200)};
+if(!st.start) st.start=iso(new Date());
+full();
+}
+</script>
+</body>
+</html>
